@@ -11,13 +11,14 @@ import CharacterCount from '@tiptap/extension-character-count';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import {
   Archive, Bold, ChevronDown, ChevronRight, Code2, Copy, Download, Heart, Italic, Redo2, Undo2,
-  Link as LinkIcon, PanelRight, Strikethrough, Trash2, Underline as UnderlineIcon
+  Link as LinkIcon, PanelRight, Strikethrough, Trash2, Underline as UnderlineIcon, Eraser
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import CodeEditor from './CodeEditor';
 import Whiteboard from './Whiteboard';
+import ToggleBlock from './ToggleBlockNode';
 import {
-  ImageBlock, TableBlock, TableCell, TableHeader, TableRow,
+  BlockControls, Callout, DrawingCanvas, ImageBlock, MathEquation, TableBlock, TableCell, TableHeader, TableRow, TextColor,
   createTableContent, emptyDocument, lowlight, nodeMarkdown, slashCommands
 } from './editorUtils';
 
@@ -161,6 +162,7 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
         codeBlock: false,
         heading: { levels: [1, 2, 3, 4] }
       }),
+      BlockControls, Callout, DrawingCanvas, MathEquation, TextColor, ToggleBlock,
       TableBlock,
       TableRow,
       TableCell,
@@ -206,6 +208,17 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
   useEffect(() => {
     if (!editor) return undefined;
 
+    const onBlockAction = ({ detail }) => {
+      if (detail.action === 'insert') {
+        editor.commands.setTextSelection(detail.pos);
+        setSlashMenu({ from: detail.pos, to: detail.pos, query: '', x: detail.x, y: detail.y + 8, activeIndex: 0 });
+      } else {
+        setContextMenu({ x: detail.x, y: detail.y, blockPos: detail.pos, blockSize: editor.state.doc.nodeAt(detail.pos)?.nodeSize || 1 });
+        setActiveSubmenu(null);
+      }
+    };
+    window.addEventListener('notes:block-action', onBlockAction);
+
     const handleEditorContextMenu = (event) => {
       const editorRoot = editor.view.dom.closest('.notes-editor-root');
       if (!editorRoot?.contains(event.target)) return;
@@ -241,7 +254,10 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
     };
 
     window.addEventListener('contextmenu', handleEditorContextMenu, true);
-    return () => window.removeEventListener('contextmenu', handleEditorContextMenu, true);
+    return () => {
+      window.removeEventListener('notes:block-action', onBlockAction);
+      window.removeEventListener('contextmenu', handleEditorContextMenu, true);
+    };
   }, [editor]);
 
   useEffect(() => {
@@ -280,6 +296,26 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
     else editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
   };
 
+  const insertToggleBlock = () => {
+    if (!editor) return;
+    const { $from, empty } = editor.state.selection;
+    const toggle = { type: 'toggleBlock', attrs: { label: 'Toggle' }, content: [{ type: 'paragraph' }] };
+    if (!empty) editor.chain().focus().deleteSelection().run();
+    const position = editor.state.selection.$from;
+    let depth = position.depth;
+    while (depth > 0 && !position.node(depth).isTextblock) depth -= 1;
+    const currentBlock = depth > 0 ? position.node(depth) : null;
+    const blockStart = depth > 0 ? position.before(depth) : position.pos;
+
+    if (currentBlock?.type.name === 'paragraph' && !currentBlock.textContent.trim()) {
+      editor.view.dispatch(editor.state.tr.replaceWith(blockStart, blockStart + currentBlock.nodeSize, editor.schema.nodeFromJSON(toggle)));
+    } else {
+      const insertAt = depth > 0 ? position.after(depth) : position.pos;
+      editor.chain().focus().insertContentAt(insertAt, toggle).run();
+    }
+    setSlashMenu(null);
+  };
+
   const exportMarkdown = () => {
     const markdown = `# ${title || 'Untitled note'}\n\n${nodeMarkdown(editor.getJSON())}\n`;
     const blobUrl = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
@@ -309,6 +345,10 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
     if (command.id === 'bullet') editor.chain().focus().toggleBulletList().run();
     if (command.id === 'numbered') editor.chain().focus().toggleOrderedList().run();
     if (command.id === 'todo') editor.chain().focus().toggleTaskList().run();
+    if (command.id === 'toggle') { insertToggleBlock(); setSlashMenu(null); return; }
+    if (command.id === 'callout') editor.chain().focus().insertContent({ type: 'callout', content: [{ type: 'paragraph' }] }).run();
+    if (command.id === 'drawing') editor.chain().focus().insertContent({ type: 'drawingCanvas', attrs: { scene: null } }).run();
+    if (command.id === 'math') { const latex = window.prompt('Enter LaTeX equation'); if (latex !== null) editor.chain().focus().insertContent({ type: 'mathEquation', attrs: { latex } }).run(); }
     if (command.id === 'table') editor.chain().focus().insertContent(createTableContent()).run();
     if (command.id === 'quote') editor.chain().focus().toggleBlockquote().run();
     if (command.id === 'code') editor.chain().focus().toggleCodeBlock().run();
@@ -326,6 +366,13 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
   const applyBlockType = (type) => {
     if (!editor || !contextMenu) return;
     const node = editor.state.doc.nodeAt(contextMenu.blockPos);
+    if (['callout', 'toggleBlock'].includes(type) && node?.isBlock) {
+      const replacement = editor.schema.nodes[type].createAndFill(null, node.copy(node.content));
+      if (replacement) editor.view.dispatch(editor.state.tr.replaceWith(contextMenu.blockPos, contextMenu.blockPos + node.nodeSize, replacement));
+      setContextMenu(null);
+      setActiveSubmenu(null);
+      return;
+    }
     const from = contextMenu.blockPos + 1;
     const to = Math.max(from, contextMenu.blockPos + (node?.nodeSize || contextMenu.blockSize) - 1);
     editor.chain().focus().setTextSelection({ from, to }).run();
@@ -363,7 +410,37 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
   const deleteBlock = () => {
     if (!contextMenu) return;
     const node = editor.state.doc.nodeAt(contextMenu.blockPos);
-    if (node) editor.view.dispatch(editor.state.tr.delete(contextMenu.blockPos, contextMenu.blockPos + node.nodeSize));
+    if (node && editor.state.doc.childCount === 1) editor.view.dispatch(editor.state.tr.replaceWith(contextMenu.blockPos, contextMenu.blockPos + node.nodeSize, editor.schema.nodes.paragraph.createAndFill()));
+    else if (node) editor.view.dispatch(editor.state.tr.delete(contextMenu.blockPos, contextMenu.blockPos + node.nodeSize));
+    setContextMenu(null);
+  };
+
+  const moveBlock = (direction) => {
+    if (!contextMenu) return;
+    const position = contextMenu.blockPos;
+    const node = editor.state.doc.nodeAt(position);
+    if (!node) return;
+    let siblingPosition = null;
+    editor.state.doc.forEach((sibling, offset) => {
+      if (direction < 0 && offset + sibling.nodeSize === position) siblingPosition = offset;
+      if (direction > 0 && offset === position + node.nodeSize) siblingPosition = offset;
+    });
+    if (siblingPosition !== null) {
+      const sibling = editor.state.doc.nodeAt(siblingPosition);
+      let transaction = editor.state.tr;
+      if (direction < 0) transaction = transaction.delete(position, position + node.nodeSize).insert(siblingPosition, node);
+      else transaction = transaction.delete(siblingPosition, siblingPosition + sibling.nodeSize).insert(position, sibling);
+      editor.view.dispatch(transaction);
+    }
+    setContextMenu(null);
+  };
+
+  const copyBlock = async () => {
+    const node = editor.state.doc.nodeAt(contextMenu?.blockPos);
+    if (node) {
+      try { await navigator.clipboard.writeText(nodeMarkdown(node.toJSON())); toast.success('Block copied'); }
+      catch { toast.error('Could not copy block'); }
+    }
     setContextMenu(null);
   };
 
@@ -378,14 +455,14 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
   const menuIcon = 'h-[17px] w-[17px] shrink-0 text-slate-400';
 
   return (
-    <div className="notes-editor-root relative flex-1 flex flex-col min-w-0">
+    <div className="notes-editor-root relative flex-1 min-h-0 flex flex-col min-w-0">
       <style>{`
         .notes-editor .tiptap { width:100%; max-width:none; min-height:55vh; outline:none; white-space:pre-wrap; overflow-wrap:anywhere; }
         .notes-editor .tiptap > * { max-width:none; }
         .notes-editor .tiptap p { margin:.55rem 0; }
         .notes-editor .tiptap > *:first-child { margin-top:0; }
         .notes-editor .tiptap:focus { outline:none; }
-        .notes-editor .tiptap h1,.notes-editor .tiptap h2,.notes-editor .tiptap h3,.notes-editor .tiptap h4 { color:#f8fafc; font-weight:700; line-height:1.25; margin:1.35em 0 .45em; }
+        .notes-editor .tiptap h1,.notes-editor .tiptap h2,.notes-editor .tiptap h3,.notes-editor .tiptap h4 { color:var(--text-primary, #202720); font-weight:700; line-height:1.25; margin:1.35em 0 .45em; }
         .notes-editor .tiptap h1 { font-size:2rem; } .notes-editor .tiptap h2 { font-size:1.55rem; }
         .notes-editor .tiptap h3 { font-size:1.25rem; } .notes-editor .tiptap h4 { font-size:1.1rem; }
         .notes-editor .tiptap ul,.notes-editor .tiptap ol { padding-left:1.5rem; margin:.65rem 0; }
@@ -417,6 +494,8 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
         <button type="button" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-30" title="Undo"><Undo2 className="h-4 w-4" /></button>
         <button type="button" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-30" title="Redo"><Redo2 className="h-4 w-4" /></button>
         <button onClick={() => setRightOpen(true)} className="p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100" title="Page properties"><PanelRight className="w-4 h-4" /></button>
+        <button type="button" onClick={insertToggleBlock} className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white" title="Insert toggle block"><ChevronRight className="h-4 w-4" /><span className="text-xs">Toggle</span></button>
+        <Whiteboard initialData={note.whiteboard} onChange={(whiteboard) => onSave({ whiteboard })} />
         <button onClick={() => onSave({ isFavorite: !note.isFavorite })} className={`p-2 rounded-lg ${note.isFavorite ? 'text-rose-500' : 'text-slate-400'} hover:text-rose-500`} title="Favorite"><Heart className="w-4 h-4" /></button>
         <button onClick={exportMarkdown} className="p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100" title="Export as Markdown"><Download className="w-4 h-4" /></button>
         <button onClick={onDuplicate} className="p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100" title="Duplicate page"><Copy className="w-4 h-4" /></button>
@@ -424,7 +503,7 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
         <button onClick={onDelete} className="p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-rose-400" title="Move to trash"><Trash2 className="w-4 h-4" /></button>
       </div>
 
-      <input ref={titleInputRef} value={title} onChange={(event) => updateTitle(event.target.value)} className="notes-title block w-full max-w-none mx-0 text-[40px] leading-tight font-bold tracking-tight bg-transparent outline-none px-8 sm:px-12 pt-10 pb-5 text-slate-100 placeholder-slate-600" placeholder="Untitled note" />
+      <input ref={titleInputRef} value={title} onChange={(event) => updateTitle(event.target.value)} className="notes-title block w-full max-w-none mx-0 shrink-0 text-[40px] leading-tight font-bold tracking-tight bg-transparent outline-none px-8 sm:px-12 pt-10 pb-5 text-gray-900 placeholder-gray-500 dark:text-slate-100 dark:placeholder-slate-600" placeholder="Untitled note" />
 
       <div className="notes-document-scroll flex-1 min-h-0 overflow-y-auto px-0 pb-20">
         <EditorContent
@@ -482,7 +561,9 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
             <ToolbarButton label="Strikethrough" active={editor.isActive('strike')} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough className="h-4 w-4" /></ToolbarButton>
             <ToolbarButton label="Inline code" active={editor.isActive('code')} onClick={() => editor.chain().focus().toggleCode().run()}><Code2 className="h-4 w-4" /></ToolbarButton>
             <ToolbarButton label="Highlight" active={editor.isActive('highlight')} onClick={() => applyHighlight('#FDE68A')}><span className="rounded bg-amber-300 px-1 text-xs font-bold text-slate-900">A</span></ToolbarButton>
+            <label title="Text color" className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-sm font-bold text-slate-100 hover:bg-white/10">A<input aria-label="Text color" type="color" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={(event) => editor.chain().focus().setMark('textColor', { color: event.target.value }).run()} /></label>
             <ToolbarButton label="Add link" onClick={setLink}><LinkIcon className="h-4 w-4" /></ToolbarButton>
+            <ToolbarButton label="Clear formatting" onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}><Eraser className="h-4 w-4" /></ToolbarButton>
             {activeSubmenu === 'textStyle' && (
               <div className="absolute left-0 top-full mt-2 w-48 rounded-xl border border-slate-700 bg-[#252525] p-1.5 shadow-2xl">
                 {[
@@ -510,8 +591,8 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
                 <div className="my-1 rounded-lg border border-slate-600 bg-[#303030] p-1">
                   {[
                     ['Text', 'paragraph'], ['Heading 1', 'heading1'], ['Heading 2', 'heading2'], ['Heading 3', 'heading3'], ['Heading 4', 'heading4'],
-                    ['Bulleted list', 'bullet'], ['Numbered list', 'numbered'], ['To-do list', 'todo'], ['Quote', 'quote'], ['Code', 'code']
-                  ].map(([label, type], index) => <button key={type} type="button" onClick={() => applyBlockType(type)} className={menuButton}><span className="w-6 text-center text-slate-400">{['T','H₁','H₂','H₃','H₄','•','1.','☑','❝','</>'][index]}</span>{label}</button>)}
+                    ['Bulleted list', 'bullet'], ['Numbered list', 'numbered'], ['To-do list', 'todo'], ['Quote', 'quote'], ['Callout', 'callout'], ['Toggle', 'toggleBlock'], ['Code', 'code']
+                  ].map(([label, type], index) => <button key={type} type="button" onClick={() => applyBlockType(type)} className={menuButton}><span className="w-6 text-center text-slate-400">{['T','H₁','H₂','H₃','H₄','•','1.','☑','❝','💡','▸','</>'][index]}</span>{label}</button>)}
                 </div>
               )}
 
@@ -533,7 +614,9 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
 
               <div className="my-1 border-t border-[#414141]" />
               <button type="button" onClick={duplicateBlock} className={menuButton}><span className={menuIcon}>▢</span>Duplicate</button>
-              <button type="button" onClick={() => { const text = editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n'); navigator.clipboard?.writeText(text); setContextMenu(null); toast.success('Page text copied'); }} className={menuButton}><span className={menuIcon}>↗</span>Copy page text</button>
+              <button type="button" onClick={copyBlock} className={menuButton}><span className={menuIcon}>▢</span>Copy block</button>
+              <button type="button" onClick={() => moveBlock(-1)} className={menuButton}><span className={menuIcon}>↑</span>Move up</button>
+              <button type="button" onClick={() => moveBlock(1)} className={menuButton}><span className={menuIcon}>↓</span>Move down</button>
               <button type="button" onClick={() => { editor.chain().focus().unsetAllMarks().clearNodes().run(); setContextMenu(null); }} className={menuButton}><span className={menuIcon}>Tx</span>Clear formatting</button>
               <div className="my-1 border-t border-[#414141]" />
               <button type="button" onClick={deleteBlock} className={`${menuButton} text-rose-300 hover:bg-rose-500/10`}><Trash2 className="h-[17px] w-[17px]" />Delete block</button>
@@ -542,7 +625,6 @@ const NoteEditor = ({ note, folders, saving, onSave, onDelete, onArchive, onDupl
         )}
 
         <div className="w-full max-w-none mt-12 space-y-8 px-8 sm:px-12">
-          <Whiteboard initialData={note.whiteboard} onChange={(whiteboard) => onSave({ whiteboard })} />
           {(note.codeBlocks || []).map((block, index) => (
             <div key={`${block.title}-${index}`} className="rounded-xl overflow-hidden border border-slate-700">
               <div className="flex items-center justify-between bg-slate-900 px-4 py-2">

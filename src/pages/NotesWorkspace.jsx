@@ -366,7 +366,7 @@ const NotesWorkspace = () => {
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <span className="font-semibold tracking-tight text-slate-100">Notes Workspace</span>
+        <span className="font-semibold tracking-tight text-gray-900 dark:text-slate-100">Notes Workspace</span>
         <button
           type="button"
           onClick={() => setLeftOpen((open) => !open)}
@@ -410,7 +410,7 @@ const NotesWorkspace = () => {
           handleArchiveNote={handleArchiveNote}
           handleDeleteNote={handleDeleteNote}
         />
-      <main className="notes-canvas relative flex-1 min-w-0 flex flex-col bg-slate-950">
+      <main className="notes-canvas relative flex-1 min-h-0 min-w-0 flex flex-col bg-slate-950">
         {activeNote && view !== 'trash' ? (
           <NoteEditor key={activeNote._id} note={activeNote} folders={folders} saving={saving} onSave={scheduleSave} onDelete={handleDelete} onArchive={() => handleArchiveNote(activeNote._id, !activeNote.isArchived)} onDuplicate={() => duplicateNote(activeNote)} setRightOpen={setRightOpen} />
         ) : (
@@ -421,12 +421,14 @@ const NotesWorkspace = () => {
       {activeNote && rightOpen && view !== 'trash' && (
         <>
           <button aria-label="Close properties" onClick={() => setRightOpen(false)} style={{ left: leftOpen ? 260 : 0 }} className="absolute inset-y-0 right-0 z-30 bg-black/35 backdrop-blur-[1px]" />
-          <aside className="notes-properties absolute right-0 top-0 bottom-0 z-40 w-[min(360px,92vw)] border-l border-slate-700 bg-slate-900 shadow-2xl p-5 overflow-y-auto">
-            <div className="flex justify-between items-center mb-6">
-              <div><h2 className="font-semibold text-slate-100">Page properties</h2><p className="text-xs text-slate-500 mt-1">Organize and revise this note</p></div>
+          <aside className="notes-properties absolute inset-y-0 right-0 z-40 flex min-h-0 w-[min(360px,92vw)] flex-col overflow-hidden border-l border-slate-700 bg-slate-900 p-5 shadow-2xl">
+            <div className="mb-6 flex shrink-0 justify-between items-center">
+              <div><h2 className="font-semibold text-gray-900 dark:text-slate-100">Page properties</h2><p className="text-xs text-slate-500 mt-1">Organize and revise this note</p></div>
               <button onClick={() => setRightOpen(false)} className="p-2 rounded-lg text-slate-400 hover:bg-slate-800" aria-label="Close properties"><X className="w-4 h-4" /></button>
             </div>
-            <NoteProperties note={activeNote} notes={notes} onSave={scheduleSave} onOpenNote={openNote} />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+              <NoteProperties note={activeNote} notes={notes} onSave={scheduleSave} onOpenNote={openNote} />
+            </div>
           </aside>
         </>
       )}

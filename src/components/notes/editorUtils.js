@@ -1,8 +1,67 @@
-import { mergeAttributes, Node } from '@tiptap/core';
+import { Extension, Mark, mergeAttributes, Node } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { common, createLowlight } from 'lowlight';
+export { DrawingCanvas } from './DrawingCanvasNode';
 
 export const lowlight = createLowlight(common);
 export const emptyDocument = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+export const Callout = Node.create({
+  name: 'callout', group: 'block', content: 'block+', defining: true,
+  parseHTML: () => [{ tag: 'aside[data-callout]' }],
+  renderHTML: ({ HTMLAttributes }) => ['aside', mergeAttributes(HTMLAttributes, { 'data-callout': '', class: 'notes-callout' }), 0]
+});
+
+export const MathEquation = Node.create({
+  name: 'mathEquation', group: 'block', atom: true, draggable: true,
+  addAttributes: () => ({ latex: { default: '' } }),
+  parseHTML: () => [{ tag: 'div[data-math-equation]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-math-equation': '', class: 'notes-math' }), node.attrs.latex || 'Enter equation']
+});
+
+export const TextColor = Mark.create({
+  name: 'textColor', addAttributes: () => ({ color: { default: null } }),
+  parseHTML: () => [{ style: 'color', getAttrs: (element) => ({ color: element.style.color }) }],
+  renderHTML: ({ HTMLAttributes }) => ['span', mergeAttributes(HTMLAttributes, { style: `color:${HTMLAttributes.color}` }), 0]
+});
+
+const blockControlsKey = new PluginKey('notesBlockControls');
+export const BlockControls = Extension.create({
+  name: 'notesBlockControls',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: blockControlsKey,
+      state: {
+        init: (_, state) => DecorationSet.create(state.doc, []),
+        apply: (transaction, decorations, _old, state) => transaction.docChanged || transaction.selectionSet
+          ? DecorationSet.create(state.doc, (() => { const items = []; state.doc.forEach((node, offset) => { if (node.isBlock) items.push(Decoration.widget(offset, () => {
+            const group = document.createElement('span'); group.className = 'notes-block-controls'; group.dataset.blockPos = String(offset);
+            group.innerHTML = '<button type="button" class="notes-block-handle" aria-label="Block options" title="Drag or open block menu" draggable="true"><span>⠿</span></button><button type="button" class="notes-block-add" aria-label="Insert block" title="Insert block">+</button>';
+            group.querySelector('.notes-block-handle').addEventListener('click', (event) => window.dispatchEvent(new CustomEvent('notes:block-action', { detail: { action: 'menu', pos: Number(group.dataset.blockPos), x: event.clientX, y: event.clientY } })));
+            group.querySelector('.notes-block-add').addEventListener('click', (event) => window.dispatchEvent(new CustomEvent('notes:block-action', { detail: { action: 'insert', pos: Number(group.dataset.blockPos) + node.nodeSize, x: event.clientX, y: event.clientY } })));
+            group.querySelector('.notes-block-handle').addEventListener('dragstart', (event) => { event.dataTransfer.setData('application/x-notes-block-pos', group.dataset.blockPos); event.dataTransfer.effectAllowed = 'move'; });
+            return group;
+          }, { side: -1, key: `notes-block-${offset}` })); }); return items; })())
+          : decorations
+      },
+      props: {
+        decorations(state) { return this.getState(state); },
+        handleDOMEvents: {
+          dragover: (_view, event) => { if (event.dataTransfer.types.includes('application/x-notes-block-pos')) { event.preventDefault(); return true; } return false; },
+          drop: (view, event) => {
+            const source = Number(event.dataTransfer.getData('application/x-notes-block-pos'));
+            if (!Number.isFinite(source)) return false;
+            const hit = view.posAtCoords({ left: event.clientX, top: event.clientY }); if (!hit) return false;
+            let target = 0; view.state.doc.forEach((node, offset) => { if (hit.pos >= offset && hit.pos <= offset + node.nodeSize) target = offset; });
+            const node = view.state.doc.nodeAt(source); if (!node || source === target) return false;
+            event.preventDefault(); let tr = view.state.tr.delete(source, source + node.nodeSize); if (target > source) target -= node.nodeSize; tr = tr.insert(target, node); view.dispatch(tr); return true;
+          }
+        }
+      }
+    })];
+  }
+});
 export const TableBlock = Node.create({
   name: 'table',
   group: 'block',
@@ -50,7 +109,7 @@ export const ImageBlock = Node.create({
 });
 
 export const slashCommands = [
-  { id: 'paragraph', label: 'Text', detail: 'Start writing with plain text', icon: 'T', keywords: 'paragraph plain text' },
+  { id: 'paragraph', label: 'Paragraph', detail: 'Start writing with plain text', icon: 'T', keywords: 'paragraph plain text' },
   { id: 'heading1', label: 'Heading 1', detail: 'Large section heading', icon: 'H₁', keywords: 'title heading' },
   { id: 'heading2', label: 'Heading 2', detail: 'Medium section heading', icon: 'H₂', keywords: 'heading' },
   { id: 'heading3', label: 'Heading 3', detail: 'Small section heading', icon: 'H₃', keywords: 'heading' },
@@ -58,11 +117,15 @@ export const slashCommands = [
   { id: 'bullet', label: 'Bulleted list', detail: 'Create a simple list', icon: '•', keywords: 'unordered list' },
   { id: 'numbered', label: 'Numbered list', detail: 'Create a numbered list', icon: '1.', keywords: 'ordered list' },
   { id: 'todo', label: 'To-do list', detail: 'Track tasks with checkboxes', icon: '☑', keywords: 'task checklist checkbox' },
+  { id: 'toggle', label: 'Toggle', detail: 'Collapsible content block', icon: '▸', keywords: 'toggle disclosure collapse' },
   { id: 'table', label: 'Table', detail: 'Insert a simple editable table', icon: '▦', keywords: 'grid rows columns database' },
   { id: 'image', label: 'Image', detail: 'Embed an image from a URL', icon: '▧', keywords: 'picture photo media' },
   { id: 'quote', label: 'Quote', detail: 'Capture a quotation', icon: '❝', keywords: 'blockquote' },
+  { id: 'callout', label: 'Callout', detail: 'Highlight an important note', icon: '💡', keywords: 'callout info warning' },
   { id: 'code', label: 'Code block', detail: 'Write and format code', icon: '</>', keywords: 'programming snippet' },
   { id: 'divider', label: 'Divider', detail: 'Add a horizontal separator', icon: '—', keywords: 'horizontal rule separator' },
+  { id: 'drawing', label: 'Drawing Canvas', detail: 'Add an editable Excalidraw canvas', icon: '✎', keywords: 'drawing canvas excalidraw whiteboard' },
+  { id: 'math', label: 'Math equation', detail: 'Add a LaTeX equation', icon: '∑', keywords: 'math latex equation formula' },
   { id: 'link', label: 'Link', detail: 'Add a link to selected text', icon: '↗', keywords: 'url hyperlink' },
   { id: 'clear', label: 'Clear formatting', detail: 'Reset this block to plain text', icon: 'Tx', keywords: 'reset formatting' }
 ];

@@ -37,7 +37,7 @@ import api from '../services/api';
 import toast from 'react-hot-toast';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
-import { removeQuestionRevision } from '../services/revision';
+import { addRevision, getDueRevisions, getUpcomingRevisions, removeQuestionRevision } from '../services/revision';
 import {
   getSolvedQuestions,
   removeSolvedQuestion as deleteSolvedQuestion,
@@ -74,12 +74,14 @@ const QuestionsList = () => {
     saveQuestionRecord,
     removeQuestionRecord,
     invalidateDashboardStats,
+    invalidateRevisionLists,
   } = useAppStore();
   const userId = user?.id || user?._id;
 
   const [books, setBooks] = useState([]);
   const [selectedBookId, setSelectedBookId] = useState('book-1');
   const [selectedChapterName, setSelectedChapterName] = useState('all');
+  const [tocCollapsed, setTocCollapsed] = useState(true);
   const [bookData, setBookData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [bookLoading, setBookLoading] = useState(true);
@@ -88,6 +90,9 @@ const QuestionsList = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // all, solved, revision, unsolved
   const [showSolvedHistory, setShowSolvedHistory] = useState(false);
+  const [revisionTarget, setRevisionTarget] = useState(null);
+  const [revisionSchedule, setRevisionSchedule] = useState({ intervalDays: '3', preferredTime: '18:00', repeatEnabled: true, repeatCount: '' });
+  const [savingRevision, setSavingRevision] = useState(false);
   const [solvedDateFilter, setSolvedDateFilter] = useState('');
   const [solvedDayFilter, setSolvedDayFilter] = useState('');
   const [collapsedSections, setCollapsedSections] = useState({});
@@ -105,23 +110,30 @@ const QuestionsList = () => {
   useEffect(() => {
     if (!userId) return undefined;
     let cancelled = false;
-    getSolvedQuestions()
-      .then(({ data }) => {
+    Promise.allSettled([getSolvedQuestions(), getDueRevisions(), getUpcomingRevisions()])
+      .then(([solvedResult, dueResult, upcomingResult]) => {
         if (cancelled) return;
-        const records = data.solvedQuestions || [];
-        const recordMap = Object.fromEntries(records.map((record) => [record.questionKey, { ...record, status: 'solved' }]));
-        const revisionStatuses = Object.fromEntries(
-          Object.entries(useAppStore.getState().userCache.questionStatuses || {})
-            .filter(([, status]) => status === 'revision')
-        );
-        const solvedStatuses = Object.fromEntries(records.map((record) => [record.serial, 'solved']));
-        const statuses = { ...revisionStatuses, ...solvedStatuses };
+        const existingStatuses = useAppStore.getState().userCache.questionStatuses || {};
+        const solvedRecords = solvedResult.status === 'fulfilled' ? solvedResult.value.data.solvedQuestions || [] : [];
+        const revisionRecords = [
+          ...(dueResult.status === 'fulfilled' ? dueResult.value.data.revisions || [] : []),
+          ...(upcomingResult.status === 'fulfilled' ? upcomingResult.value.data.revisions || [] : []),
+        ];
+        if (solvedResult.status === 'rejected') console.error('Unable to load solved question records:', solvedResult.reason);
+        if (dueResult.status === 'rejected' || upcomingResult.status === 'rejected') {
+          console.error('Unable to load revision question records:', dueResult.reason || upcomingResult.reason);
+        }
+        const recordMap = Object.fromEntries(solvedRecords.map((record) => [record.questionKey, { ...record, status: 'solved' }]));
+        const revisionStatuses = Object.fromEntries(revisionRecords.flatMap(({ question }) => (
+          question?.serial != null
+            ? [[question.serial, 'revision'], ...(question.bookId && question.id != null ? [[`${question.bookId}-${question.id}`, 'revision']] : [])]
+            : []
+        )));
+        const solvedStatuses = Object.fromEntries(solvedRecords.map((record) => [record.serial, 'solved']));
+        const statuses = { ...existingStatuses, ...solvedStatuses, ...revisionStatuses };
         setUserStatuses(statuses);
         setQuestionStatuses(statuses);
         setQuestionRecords(recordMap);
-      })
-      .catch((error) => {
-        console.error('Unable to load solved question records:', error);
       });
     return () => { cancelled = true; };
   }, [userId, setQuestionStatuses, setQuestionRecords]);
@@ -200,7 +212,7 @@ const QuestionsList = () => {
       setUserStatuses(updated);
       setQuestionStatus(questionId, nextStatus);
       removeQuestionRecord(questionKey);
-      if (currentStatus === 'revision') await removeQuestionRevision(questionId);
+      if (currentStatus === 'revision') await removeQuestionRevision(questionKey);
       await deleteSolvedQuestion(questionKey);
       invalidateDashboardStats();
       window.dispatchEvent(new Event('question-status-updated'));
@@ -212,6 +224,42 @@ const QuestionsList = () => {
       if (previousRecord) saveQuestionRecord(questionKey, previousRecord);
       console.error('Error updating question status:', error);
       toast.error(error.response?.data?.message || 'Could not update question');
+    }
+  };
+
+  const handleAddRevision = async (event) => {
+    event.preventDefault();
+    if (!revisionTarget) return;
+    const { question } = revisionTarget;
+    const intervalDays = Number(revisionSchedule.intervalDays);
+    if (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 365) {
+      toast.error('Interval must be between 1 and 365 days');
+      return;
+    }
+    try {
+      setSavingRevision(true);
+      const questionKey = `${question.bookId || selectedBookId}-${question.id}`;
+      const nextDate = new Date();
+      nextDate.setDate(nextDate.getDate() + intervalDays);
+      const [hours, minutes] = revisionSchedule.preferredTime.split(':').map(Number);
+      nextDate.setHours(hours, minutes, 0, 0);
+      await addRevision(questionKey, {
+        intervalDays,
+        preferredTime: revisionSchedule.preferredTime,
+        repeatEnabled: revisionSchedule.repeatEnabled,
+        repeatCount: revisionSchedule.repeatEnabled && revisionSchedule.repeatCount ? Number(revisionSchedule.repeatCount) : null,
+        nextRevisionDate: nextDate.toISOString(),
+      });
+      setUserStatuses((current) => ({ ...current, [question._serial]: 'revision' }));
+      setQuestionStatus(question._serial, 'revision');
+      setRevisionTarget(null);
+      invalidateRevisionLists();
+      window.dispatchEvent(new Event('revision-updated'));
+      toast.success('Added to Revision');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not add revision');
+    } finally {
+      setSavingRevision(false);
     }
   };
 
@@ -552,7 +600,7 @@ const QuestionsList = () => {
       </div>
 
       {/* 📖 MAIN BOOK BODY */}
-      <div className="reader-workspace max-w-7xl mx-auto px-4 py-6 flex-1 w-full">
+      <div className="reader-workspace max-w-none mx-auto px-4 py-6 flex-1 w-full">
         
         {/* Book Hero Card */}
         {!darkMode && activeBookMeta && (
@@ -628,17 +676,25 @@ const QuestionsList = () => {
         )}
 
         {/* 📑 TWO-COLUMN LAYOUT: Chapter Sidebar & Question Content */}
-        <div className="reader-layout grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className={`reader-layout grid grid-cols-1 lg:grid-cols-12 gap-6 items-start ${tocCollapsed ? 'reader-layout-collapsed' : ''}`}>
           
           {/* 👈 LEFT SIDEBAR: CHAPTERS / TOC */}
-          <div className="reader-chapter-sidebar lg:col-span-3 space-y-4 lg:sticky lg:top-40">
+          <div
+            className={`reader-chapter-sidebar lg:col-span-3 space-y-4 lg:sticky lg:top-40 ${tocCollapsed ? 'reader-chapter-sidebar-collapsed cursor-pointer' : ''}`}
+            onClick={tocCollapsed ? () => setTocCollapsed(false) : undefined}
+            title={tocCollapsed ? 'Click to expand table of contents' : undefined}
+          >
             <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm">
-              <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-700 mb-3">
+              <div
+                className={`flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-700 mb-3 ${tocCollapsed ? '' : 'cursor-pointer'}`}
+                onClick={!tocCollapsed ? () => setTocCollapsed(true) : undefined}
+                title={!tocCollapsed ? 'Click to collapse table of contents' : undefined}
+              >
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                   <BookOpen className="w-4 h-4 text-violet-600" />
-                  Table of Contents
+                  <span className="reader-sidebar-label">Table of Contents</span>
                 </div>
-                <span className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30 px-2 py-0.5 rounded-full">
+                <span className="reader-sidebar-count text-[11px] font-semibold text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30 px-2 py-0.5 rounded-full">
                   {bookData?.chapters?.length || 0} Chapters
                 </span>
               </div>
@@ -652,8 +708,11 @@ const QuestionsList = () => {
                     : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60'
                 }`}
               >
-                <span>📖 All Chapters (Full Book)</span>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full ${selectedChapterName === 'all' ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400'}`}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="text-base" aria-hidden="true">📖</span>
+                  <span className="reader-sidebar-label">All Chapters (Full Book)</span>
+                </div>
+                <span className={`reader-sidebar-count text-[10px] px-2 py-0.5 rounded-full ${selectedChapterName === 'all' ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400'}`}>
                   {currentBookStats.total}
                 </span>
               </button>
@@ -708,10 +767,10 @@ const QuestionsList = () => {
           <div className="lg:col-span-9 space-y-4">
             
             {/* Search & Filter Toolbar */}
-            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-3.5 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-3.5 shadow-sm flex flex-col sm:flex-row sm:flex-wrap gap-3 items-stretch sm:items-center">
               
               {/* Search input */}
-              <div className="relative w-full sm:w-72">
+              <div className="relative w-full sm:w-72 sm:flex-1 sm:min-w-56">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   type="text"
@@ -731,7 +790,7 @@ const QuestionsList = () => {
               </div>
 
               {/* Status Filter Tabs */}
-              <div className="flex items-center gap-1 w-full sm:w-auto overflow-x-auto">
+              <div className="flex flex-wrap items-center gap-1 w-full sm:w-auto">
                 {[
                   { id: 'all', label: 'All' },
                   { id: 'solved', label: '✅ Solved' },
@@ -753,7 +812,7 @@ const QuestionsList = () => {
               </div>
 
               {/* Expand / Collapse all */}
-              <div className="hidden sm:flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+              <div className="hidden sm:flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 sm:ml-auto">
                 <button
                   onClick={expandAllSections}
                   className="px-2.5 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
@@ -874,7 +933,7 @@ const QuestionsList = () => {
                                         <button
                                           onClick={(e) => handleStatusChange(q._serial, status, e)}
                                           className="p-1 rounded-lg hover:scale-110 transition-transform flex-shrink-0"
-                                          title={`Current: ${status.toUpperCase()} (Click to toggle: Unsolved -> Solved -> Need Revision)`}
+                                          title={`Current: ${status.toUpperCase()} (Click to cycle: Unsolved → Solved → Revision → Unsolved)`}
                                         >
                                           {isSolved ? (
                                             <CheckCircle2 className="w-5 h-5 text-emerald-500 fill-emerald-100 dark:fill-emerald-950" />
@@ -919,6 +978,19 @@ const QuestionsList = () => {
 
                                       {/* Right: Actions (LeetCode Link) */}
                                       <div className="flex items-center gap-1 flex-shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setRevisionSchedule({ intervalDays: '3', preferredTime: '18:00', repeatEnabled: true, repeatCount: '' });
+                                            setRevisionTarget({ question: q, chapterName: chapter.name, sectionName: section.name });
+                                          }}
+                                          disabled={isRevision}
+                                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 disabled:cursor-default disabled:opacity-60 dark:text-amber-300 dark:hover:bg-amber-900/20"
+                                          title={isRevision ? 'Already added to revision' : 'Add to Revision'}
+                                        >
+                                          <CalendarDays className="h-3.5 w-3.5" />
+                                          <span>{isRevision ? 'In Revision' : 'Add to Revision'}</span>
+                                        </button>
                                         <a
                                           href={q.leetcodeUrl}
                                           target="_blank"
@@ -974,6 +1046,47 @@ const QuestionsList = () => {
           </div>
         </div>
       </div>
+      {revisionTarget && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4" onClick={() => setRevisionTarget(null)}>
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-revision-title"
+            onSubmit={handleAddRevision}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-900"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="add-revision-title" className="font-bold text-gray-900 dark:text-white">Add to Revision</h2>
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{revisionTarget.question.title}</p>
+              </div>
+              <button type="button" onClick={() => setRevisionTarget(null)} className="rounded-lg p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Close"><X className="h-5 w-5" /></button>
+            </div>
+            <label className="block text-sm text-gray-700 dark:text-gray-300">
+              Repeat interval (days)
+              <input type="number" min="1" max="365" required value={revisionSchedule.intervalDays} onChange={(event) => setRevisionSchedule((current) => ({ ...current, intervalDays: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-700" />
+            </label>
+            <label className="block text-sm text-gray-700 dark:text-gray-300">
+              Revision time
+              <input type="time" required value={revisionSchedule.preferredTime} onChange={(event) => setRevisionSchedule((current) => ({ ...current, preferredTime: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-700" />
+            </label>
+            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <input type="checkbox" checked={revisionSchedule.repeatEnabled} onChange={(event) => setRevisionSchedule((current) => ({ ...current, repeatEnabled: event.target.checked }))} /> Repeat after each review
+            </label>
+            {revisionSchedule.repeatEnabled && (
+              <label className="block text-sm text-gray-700 dark:text-gray-300">
+                Number of repeats <span className="text-gray-400">(blank means repeat until completed)</span>
+                <input type="number" min="1" max="365" value={revisionSchedule.repeatCount} onChange={(event) => setRevisionSchedule((current) => ({ ...current, repeatCount: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 bg-transparent px-3 py-2 dark:border-gray-700" />
+              </label>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setRevisionTarget(null)} className="btn-secondary">Cancel</button>
+              <button type="submit" disabled={savingRevision} className="btn-primary disabled:opacity-60">{savingRevision ? 'Saving…' : 'Save revision'}</button>
+            </div>
+          </form>
+        </div>
+      )}
       {showSolvedHistory && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-3 sm:p-6" onClick={() => setShowSolvedHistory(false)}>
           <section

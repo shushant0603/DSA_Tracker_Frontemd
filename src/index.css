@@ -5,10 +5,47 @@
 @tailwind utilities;
 
 .notes-editor .ProseMirror {
+  position: relative;
+  padding-left: 2rem;
   min-height: 420px;
   outline: none;
   line-height: 1.75;
 }
+
+.notes-block-controls {
+  position: relative;
+  display: inline;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.notes-block-controls:hover,
+.notes-block-controls:has(+ *:hover) { opacity: 1; }
+.notes-block-controls button {
+  position: absolute;
+  top: 0;
+  z-index: 5;
+  display: inline-flex;
+  width: 1.35rem;
+  height: 1.55rem;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: .3rem;
+  background: transparent;
+  color: #7b8279;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.notes-block-controls button:hover { background: rgba(128, 138, 124, .16); color: var(--text-primary); }
+.notes-block-handle { left: -2.5rem; cursor: grab !important; font-size: 1.2rem !important; }
+.notes-block-add { left: -1.15rem; }
+.notes-block-handle:active { cursor: grabbing !important; }
+.notes-callout { margin: 1rem 0; border-left: 3px solid #eab308; border-radius: .4rem; background: rgba(234, 179, 8, .1); padding: .75rem 1rem; }
+.notes-toggle { margin: .75rem 0; }
+.notes-toggle summary { cursor: pointer; font-weight: 600; }
+.notes-toggle-content { padding-left: 1rem; }
+.notes-math { margin: 1rem 0; border-radius: .6rem; background: var(--surface-raised); padding: 1rem; font-family: ui-monospace, monospace; }
 
 .notes-editor .ProseMirror p {
   margin: 0.75rem 0;
@@ -382,6 +419,18 @@
 :root:not(.dark) .notes-workspace .notes-nav [class*="text-slate-300"],
 :root:not(.dark) .notes-workspace .notes-editor-root [class*="text-slate-100"],
 :root:not(.dark) .notes-workspace .notes-editor-root [class*="text-slate-200"] { color: var(--text-primary) !important; }
+
+:root:not(.dark) .notes-workspace .notes-title,
+:root:not(.dark) .notes-workspace .notes-editor .tiptap h1,
+:root:not(.dark) .notes-workspace .notes-editor .tiptap h2,
+:root:not(.dark) .notes-workspace .notes-editor .tiptap h3,
+:root:not(.dark) .notes-workspace .notes-editor .tiptap h4 {
+  color: #202720 !important;
+}
+
+:root:not(.dark) .notes-workspace .notes-title::placeholder {
+  color: #6D746C !important;
+}
 
 :root {
   color-scheme: light;
@@ -1434,7 +1483,7 @@
 }
 
 .dark .questions-page .reader-workspace {
-  max-width: 90rem;
+  max-width: none;
 }
 
 .dark .questions-page .reader-book-header {
@@ -1615,6 +1664,27 @@
     position: static;
     margin-bottom: 1rem;
   }
+
+  .dark .questions-page .reader-chapter-sidebar-collapsed {
+    overflow: visible;
+  }
+
+  .dark .questions-page .reader-chapter-sidebar-collapsed .reader-sidebar-label,
+  .dark .questions-page .reader-chapter-sidebar-collapsed .reader-sidebar-count,
+  .dark .questions-page .reader-chapter-sidebar-collapsed > div > div:first-child > span:last-child,
+  .dark .questions-page .reader-chapter-sidebar-collapsed button > div > span:last-child,
+  .dark .questions-page .reader-chapter-sidebar-collapsed button > span {
+    display: inline;
+  }
+
+  .dark .questions-page .reader-chapter-sidebar-collapsed button {
+    justify-content: space-between;
+    padding: 0.625rem 0.75rem;
+  }
+
+  .dark .questions-page .reader-chapter-sidebar-collapsed button > div {
+    margin-right: auto;
+  }
 }
 
 /* Keep reader surfaces charcoal; violet is reserved for small accents only. */
@@ -1669,7 +1739,7 @@
 }
 
 :root:not(.dark) .questions-page .reader-workspace {
-  max-width: 90rem;
+  max-width: none;
 }
 
 :root:not(.dark) .questions-page .bg-white,
@@ -1777,6 +1847,43 @@
   overflow: hidden;
 }
 
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed > div {
+  padding: 0.5rem;
+  background: #EEF1E9;
+  border-color: #C8D1C3;
+  box-shadow: 0 6px 20px rgba(52, 91, 73, 0.1);
+}
+
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed > div > div:first-child {
+  justify-content: center;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed .reader-sidebar-label,
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed .reader-sidebar-count,
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed > div > div:first-child > span:last-child {
+  display: none;
+}
+
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button {
+  justify-content: center;
+  padding: 0.55rem 0;
+}
+
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button > div {
+  margin: 0;
+}
+
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button > div > span:last-child,
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button > span {
+  display: none;
+}
+
+:root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button > div > span:first-child {
+  margin: 0;
+}
+
 :root:not(.dark) .questions-page .reader-layout {
   grid-template-columns: minmax(0, 15.5rem) minmax(0, 1fr);
   transition: grid-template-columns 220ms ease;
@@ -1861,6 +1968,27 @@
 
   :root:not(.dark) .questions-page .reader-chapter-sidebar > div {
     width: 100%;
+  }
+
+  :root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed {
+    overflow: visible;
+  }
+
+  :root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed .reader-sidebar-label,
+  :root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed .reader-sidebar-count,
+  :root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed > div > div:first-child > span:last-child,
+  :root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button > div > span:last-child,
+  :root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button > span {
+    display: inline;
+  }
+
+  :root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button {
+    justify-content: space-between;
+    padding: 0.625rem 0.75rem;
+  }
+
+  :root:not(.dark) .questions-page .reader-chapter-sidebar-collapsed button > div {
+    margin-right: auto;
   }
 
   :root:not(.dark) .questions-page .reader-layout > div:last-child {

@@ -389,11 +389,11 @@ const Dashboard = () => {
                 {activityCalendar.days.map((day) => {
                   const level = activityLevel(day.count);
                   const colors = [
-                    'bg-gray-100 dark:bg-gray-800',
-                    'bg-emerald-200 dark:bg-emerald-950',
-                    'bg-emerald-300 dark:bg-emerald-800',
-                    'bg-emerald-400 dark:bg-emerald-600',
-                    'bg-emerald-600 dark:bg-emerald-400',
+                    'border border-gray-300 bg-gray-200 dark:border-gray-700 dark:bg-gray-800',
+                    'border border-emerald-300 bg-emerald-200 dark:border-emerald-950 dark:bg-emerald-950',
+                    'border border-emerald-400 bg-emerald-300 dark:border-emerald-800 dark:bg-emerald-800',
+                    'border border-emerald-500 bg-emerald-500 dark:border-emerald-600 dark:bg-emerald-600',
+                    'border border-emerald-700 bg-emerald-700 dark:border-emerald-400 dark:bg-emerald-400',
                   ];
                   return (
                     <span
@@ -411,7 +411,7 @@ const Dashboard = () => {
 
         <div className="mt-3 flex items-center justify-between text-[10px] text-gray-500 dark:text-gray-400">
           <span>Past year · {activityCalendar.days.reduce((sum, day) => sum + day.count, 0)} questions solved</span>
-          <span className="flex items-center gap-1.5">Less <i className="h-3 w-3 rounded-[3px] bg-gray-100 dark:bg-gray-800" /><i className="h-3 w-3 rounded-[3px] bg-emerald-200 dark:bg-emerald-950" /><i className="h-3 w-3 rounded-[3px] bg-emerald-300 dark:bg-emerald-800" /><i className="h-3 w-3 rounded-[3px] bg-emerald-400 dark:bg-emerald-600" /><i className="h-3 w-3 rounded-[3px] bg-emerald-600 dark:bg-emerald-400" /> More</span>
+          <span className="flex items-center gap-1.5">Less <i className="h-3 w-3 rounded-[3px] border border-gray-300 bg-gray-200 dark:border-gray-700 dark:bg-gray-800" /><i className="h-3 w-3 rounded-[3px] border border-emerald-300 bg-emerald-200 dark:border-emerald-950 dark:bg-emerald-950" /><i className="h-3 w-3 rounded-[3px] border border-emerald-400 bg-emerald-300 dark:border-emerald-800 dark:bg-emerald-800" /><i className="h-3 w-3 rounded-[3px] border border-emerald-500 bg-emerald-500 dark:border-emerald-600 dark:bg-emerald-600" /><i className="h-3 w-3 rounded-[3px] border border-emerald-700 bg-emerald-700 dark:border-emerald-400 dark:bg-emerald-400" /> More</span>
         </div>
       </section>
 

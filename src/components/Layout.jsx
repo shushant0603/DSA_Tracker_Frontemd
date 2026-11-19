@@ -26,6 +26,7 @@ const Layout = () => {
   const { user, logout } = useAuth();
   const { darkMode, toggleDarkMode } = useTheme();
   const location = useLocation();
+  const isBooksPage = location.pathname === '/app/books' || location.pathname === '/app/questions';
   const {
     sidebarOpen,
     setSidebarOpen,
@@ -298,8 +299,8 @@ const Layout = () => {
             </div>
           </div>
         )}
-        <main className="py-8">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <main className={isBooksPage ? 'py-4' : 'py-8'}>
+          <div className={isBooksPage ? 'w-full px-3 sm:px-4 lg:px-5' : 'mx-auto max-w-7xl px-4 sm:px-6 lg:px-8'}>
             <Outlet />
           </div>
         </main>
