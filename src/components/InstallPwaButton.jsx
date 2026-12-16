@@ -2,32 +2,43 @@ import { useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { promptPwaInstall } from '../services/pwa';
 
-const isRunningInstalled = () =>
-  window.matchMedia('(display-mode: standalone)').matches ||
-  window.navigator.standalone === true;
+const installedDisplayModes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'];
+
+const isRunningInstalled = () => {
+  const hasInstalledDisplayMode = typeof window.matchMedia === 'function'
+    && installedDisplayModes.some((mode) => window.matchMedia(`(display-mode: ${mode})`).matches);
+
+  return hasInstalledDisplayMode || window.navigator.standalone === true;
+};
 
 const InstallPwaButton = ({ className }) => {
   const [installed, setInstalled] = useState(isRunningInstalled);
   const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
-    const displayMode = window.matchMedia('(display-mode: standalone)');
+    const displayModes = typeof window.matchMedia === 'function'
+      ? installedDisplayModes.map((mode) => window.matchMedia(`(display-mode: ${mode})`))
+      : [];
     const updateInstalledState = () => setInstalled(isRunningInstalled());
     const handleAppInstalled = () => setInstalled(true);
 
-    if (displayMode.addEventListener) {
-      displayMode.addEventListener('change', updateInstalledState);
-    } else if (displayMode.addListener) {
-      displayMode.addListener(updateInstalledState);
-    }
+    displayModes.forEach((displayMode) => {
+      if (displayMode.addEventListener) {
+        displayMode.addEventListener('change', updateInstalledState);
+      } else if (displayMode.addListener) {
+        displayMode.addListener(updateInstalledState);
+      }
+    });
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
-      if (displayMode.removeEventListener) {
-        displayMode.removeEventListener('change', updateInstalledState);
-      } else if (displayMode.removeListener) {
-        displayMode.removeListener(updateInstalledState);
-      }
+      displayModes.forEach((displayMode) => {
+        if (displayMode.removeEventListener) {
+          displayMode.removeEventListener('change', updateInstalledState);
+        } else if (displayMode.removeListener) {
+          displayMode.removeListener(updateInstalledState);
+        }
+      });
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);

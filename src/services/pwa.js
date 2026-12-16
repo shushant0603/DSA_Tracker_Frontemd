@@ -5,6 +5,9 @@ if (typeof window !== 'undefined') {
     event.preventDefault();
     deferredInstallPrompt = event;
   });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+  });
 }
 
 export async function promptPwaInstall() {
