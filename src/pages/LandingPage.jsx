@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
+import InstallPwaButton from '../components/InstallPwaButton';
 
 const GridBackground = () => (
   <div className="landing-grid absolute inset-0 pointer-events-none" aria-hidden="true" />
@@ -24,6 +25,7 @@ const Header = ({ darkMode, toggleDarkMode, scrolled }) => (
         <span className="text-xl font-bold tracking-tight">DSA<span className="brand-accent">Tracker</span></span>
       </Link>
       <div className="flex items-center gap-2 sm:gap-4">
+        <InstallPwaButton className="button button-secondary button-small hidden sm:inline-flex" />
         <button
           type="button"
           onClick={toggleDarkMode}

@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
+import './services/pwa.js'
 import DSA from './components/DSA.jsx'
 import Konvajs from './components/Konvajs.jsx'
 
