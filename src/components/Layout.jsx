@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { getRevisionSummary } from '../services/revision';
 import { useAppStore } from '../store/appStore';
+import InstallPwaButton from './InstallPwaButton';
 
 const Layout = () => {
   const { user, logout } = useAuth();
@@ -228,6 +229,7 @@ const Layout = () => {
           <div className="flex flex-1 gap-x-4 self-stretch lg:gap-x-6">
             <div className="flex flex-1" />
             <div className="flex items-center gap-x-3">
+              <InstallPwaButton compact />
               {/* Theme toggle */}
               <Link
                 to="/app/revision"

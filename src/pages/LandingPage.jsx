@@ -25,7 +25,10 @@ const Header = ({ darkMode, toggleDarkMode, scrolled }) => (
         <span className="text-xl font-bold tracking-tight">DSA<span className="brand-accent">Tracker</span></span>
       </Link>
       <div className="flex items-center gap-2 sm:gap-4">
-        <InstallPwaButton className="button button-secondary button-small hidden sm:inline-flex" />
+        <InstallPwaButton
+          compact
+          className="button button-secondary button-small whitespace-nowrap px-2.5 sm:px-4"
+        />
         <button
           type="button"
           onClick={toggleDarkMode}
@@ -36,7 +39,7 @@ const Header = ({ darkMode, toggleDarkMode, scrolled }) => (
           {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </button>
         <Link to="/login" className="nav-link hidden sm:block">Sign in</Link>
-        <Link to="/register" className="button button-primary button-small">
+        <Link to="/register" className="button button-primary button-small whitespace-nowrap px-2 sm:px-4">
           Get started <ArrowRight className="h-4 w-4" />
         </Link>
       </div>
@@ -91,6 +94,7 @@ const HeroSection = () => {
             <Link to="/login" className="button button-secondary button-large">
               <Play className="h-4 w-4" /> Watch demo
             </Link>
+            <InstallPwaButton className="button button-secondary button-large whitespace-nowrap" />
           </div>
           <DashboardPreview />
         </div>

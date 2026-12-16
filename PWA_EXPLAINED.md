@@ -12,8 +12,8 @@ Is app mein PWA ke parts milkar yeh kaam karte hain:
 - **Icons** ([`public/icons/`](public/icons/)) install screen/home screen ke liye 192px, 512px, maskable aur Apple touch icons dete hain.
 - **HTML metadata** ([`index.html`](index.html)) manifest, theme color, favicon aur Apple touch icon ko page se link karta hai.
 - **Service worker** ([`public/sw.js`](public/sw.js)) browser ke background mein requests handle karke app shell aur kuch static files cache karta hai. Yeh installable experience ke saath limited offline loading mein madad karta hai.
-- **Service-worker registration** ([`src/services/pwa.js`](src/services/pwa.js)) production build mein page load hone ke baad `sw.js` register karta hai. Development server par registration nahi hota.
-- **Install button/prompt** ([`src/components/InstallPwaButton.jsx`](src/components/InstallPwaButton.jsx), [`src/services/pwa.js`](src/services/pwa.js)) browser ka `beforeinstallprompt` event milne par native install prompt dikhane ki koshish karta hai. Yeh button sirf public landing page par, normal browser tab mein dikhaya gaya hai—not dashboard, questions, revision, profile, login/register ya doosre app routes par. Agar browser prompt available na ho, button browser menu se **Install app / Add to Home Screen** karne ke instructions dikhata hai; iPhone/iPad par Safari ka Share → Add to Home Screen batata hai. Installed-app display mode mein landing page par bhi button hide rehta hai (Safari ka `navigator.standalone` bhi check hota hai). Normal browser tab mein install hone ke baad bhi button visible rehta hai. Install state localStorage mein save nahi hoti; `appinstalled` event sirf pending install prompt ko clear karta hai.
+- **Service-worker registration** ([`src/services/pwa.js`](src/services/pwa.js)) production build mein page load hone ke baad `sw.js` register karta hai. Development server par worker register nahi hota aur purana same-scope worker unregister hota hai, taaki Chrome stale cached app na dikhaye. Isliye native install prompt development mein available na ho sakta hai; page ka apna Install CTA phir bhi dikhkar fallback steps deta hai.
+- **Install button/prompt** ([`src/components/InstallPwaButton.jsx`](src/components/InstallPwaButton.jsx), [`src/services/pwa.js`](src/services/pwa.js)) browser ka `beforeinstallprompt` event milne par native install prompt dikhane ki koshish karta hai. **Install app** CTA public landing page ke hero mein, **Start free today** aur **Watch demo** ke paas hota hai; dashboard, questions, revision, profile, login/register ya doosre app routes par nahi. Agar Chrome prompt na de, instructions address-bar install icon ya **⋮ → Install DSA Tracker / Save and share → Install page as app** batati hain (labels version ke hisaab se badal sakte hain); doosre browsers ke menu aur iPhone/iPad Safari ke Share → Add to Home Screen ke steps bhi diye hain. Installed-app display mode mein landing page par bhi button hide rehta hai (Safari ka `navigator.standalone` bhi check hota hai). Normal browser tab mein install hone ke baad bhi button visible rehta hai. Install state localStorage mein save nahi hoti; `appinstalled` event sirf pending install prompt ko clear karta hai.
 
 ## Offline mein kya chalega, aur kya nahi?
 
@@ -30,7 +30,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` Vite development server chalata hai (aam taur par `http://localhost:5173`). Is mode mein service worker register nahi hota, isliye PWA install/offline behavior ko test karne ke liye production build use karein:
+`npm run dev` Vite development server chalata hai (aam taur par `http://localhost:5173`). Is mode mein service worker register nahi hota; app purane same-scope worker ko hata deti hai. Chrome ka native install prompt aur offline behavior test karne ke liye production build use karein. Landing page ka apna Install CTA development mein bhi visible rehta hai:
 
 ```bash
 npm run build

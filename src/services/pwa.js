@@ -1,33 +1,33 @@
-let deferredInstallPrompt = null;
+let deferredPrompt = null;
+const listeners = new Set();
+let isListening = false;
 
-if (typeof window !== 'undefined') {
+export function listenForInstallPrompt() {
+  if (typeof window === 'undefined' || isListening) return;
+  isListening = true;
+
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
-    deferredInstallPrompt = event;
+    deferredPrompt = event;
+    listeners.forEach((listener) => listener(deferredPrompt));
   });
+
   window.addEventListener('appinstalled', () => {
-    deferredInstallPrompt = null;
+    deferredPrompt = null;
+    listeners.forEach((listener) => listener(null));
   });
 }
 
-export async function promptPwaInstall() {
-  if (!deferredInstallPrompt) return 'unavailable';
+export function subscribeToInstallPrompt(listener) {
+  listeners.add(listener);
+  listener(deferredPrompt);
 
-  const installPrompt = deferredInstallPrompt;
-  deferredInstallPrompt = null;
-  await installPrompt.prompt();
-  return (await installPrompt.userChoice).outcome;
+  return () => listeners.delete(listener);
 }
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const registerServiceWorker = () => {
-    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`)
-      .catch((error) => console.error('Service worker registration failed:', error));
-  };
-
-  if (document.readyState === 'complete') {
-    registerServiceWorker();
-  } else {
-    window.addEventListener('load', registerServiceWorker, { once: true });
+export function clearInstallPrompt(prompt) {
+  if (deferredPrompt === prompt) {
+    deferredPrompt = null;
+    listeners.forEach((listener) => listener(null));
   }
 }
