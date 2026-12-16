@@ -94,7 +94,6 @@ const HeroSection = () => {
             <Link to="/login" className="button button-secondary button-large">
               <Play className="h-4 w-4" /> Watch demo
             </Link>
-            <InstallPwaButton className="button button-secondary button-large whitespace-nowrap" />
           </div>
           <DashboardPreview />
         </div>
