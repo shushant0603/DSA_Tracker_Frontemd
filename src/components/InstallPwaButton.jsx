@@ -20,7 +20,6 @@ const InstallPwaButton = ({ className }) => {
       ? installedDisplayModes.map((mode) => window.matchMedia(`(display-mode: ${mode})`))
       : [];
     const updateInstalledState = () => setInstalled(isRunningInstalled());
-    const handleAppInstalled = () => setInstalled(true);
 
     displayModes.forEach((displayMode) => {
       if (displayMode.addEventListener) {
@@ -29,7 +28,6 @@ const InstallPwaButton = ({ className }) => {
         displayMode.addListener(updateInstalledState);
       }
     });
-    window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
       displayModes.forEach((displayMode) => {
@@ -39,14 +37,12 @@ const InstallPwaButton = ({ className }) => {
           displayMode.removeListener(updateInstalledState);
         }
       });
-      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
   const handleInstall = async () => {
     try {
       const outcome = await promptPwaInstall();
-      if (outcome === 'accepted') setInstalled(true);
       if (outcome === 'unavailable') setShowHelp(true);
     } catch (error) {
       console.error('Unable to start PWA installation:', error);

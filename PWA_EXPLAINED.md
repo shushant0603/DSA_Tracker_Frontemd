@@ -13,7 +13,7 @@ Is app mein PWA ke parts milkar yeh kaam karte hain:
 - **HTML metadata** ([`index.html`](index.html)) manifest, theme color, favicon aur Apple touch icon ko page se link karta hai.
 - **Service worker** ([`public/sw.js`](public/sw.js)) browser ke background mein requests handle karke app shell aur kuch static files cache karta hai. Yeh installable experience ke saath limited offline loading mein madad karta hai.
 - **Service-worker registration** ([`src/services/pwa.js`](src/services/pwa.js)) production build mein page load hone ke baad `sw.js` register karta hai. Development server par registration nahi hota.
-- **Install button/prompt** ([`src/components/InstallPwaButton.jsx`](src/components/InstallPwaButton.jsx), [`src/services/pwa.js`](src/services/pwa.js)) browser ka `beforeinstallprompt` event milne par native install prompt dikhane ki koshish karta hai. Yeh button landing page aur signed-in app ke top bar mein lagaya gaya hai. Agar browser prompt available na ho, app browser menu se **Install app / Add to Home Screen** karne ke instructions dikhati hai; iPhone/iPad par Safari ka Share → Add to Home Screen batati hai. Install hone par `appinstalled` event se button hide hota hai; baad ke launches mein browser display mode (Safari ka `navigator.standalone` bhi) installed-app mode batata hai, isliye button wahan hidden rehta hai. Install state localStorage mein save nahi hoti, to uninstall ke baad normal browser tab mein button phir visible hota hai.
+- **Install button/prompt** ([`src/components/InstallPwaButton.jsx`](src/components/InstallPwaButton.jsx), [`src/services/pwa.js`](src/services/pwa.js)) browser ka `beforeinstallprompt` event milne par native install prompt dikhane ki koshish karta hai. Yeh button sirf public landing page par, normal browser tab mein dikhaya gaya hai—not dashboard, questions, revision, profile, login/register ya doosre app routes par. Agar browser prompt available na ho, button browser menu se **Install app / Add to Home Screen** karne ke instructions dikhata hai; iPhone/iPad par Safari ka Share → Add to Home Screen batata hai. Installed-app display mode mein landing page par bhi button hide rehta hai (Safari ka `navigator.standalone` bhi check hota hai). Normal browser tab mein install hone ke baad bhi button visible rehta hai. Install state localStorage mein save nahi hoti; `appinstalled` event sirf pending install prompt ko clear karta hai.
 
 ## Offline mein kya chalega, aur kya nahi?
 
@@ -60,7 +60,6 @@ Service workers aur PWA install features aam taur par **secure context** maangte
 - [`public/sw.js`](public/sw.js) — cache aur offline fallback rules
 - [`src/services/pwa.js`](src/services/pwa.js) — install prompt capture aur production service-worker registration
 - [`src/components/InstallPwaButton.jsx`](src/components/InstallPwaButton.jsx) — install button, installed state aur fallback instructions
-- [`src/components/Layout.jsx`](src/components/Layout.jsx) — signed-in app ke top bar mein install button
 - [`src/pages/LandingPage.jsx`](src/pages/LandingPage.jsx) — landing page par install button
 - [`index.html`](index.html) — manifest, theme color aur Apple metadata links
 - [`src/services/api.js`](src/services/api.js) — backend API client; default URL `http://localhost:3000`, ya `VITE_API_URL` se configured
